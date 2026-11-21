@@ -77,3 +77,68 @@ static int copy_name(char *name, size_t size, const char *line,
     name[n] = '\0';
     return 1;
 }
+
+/*
+ * line[*i] is '$'. Append the expansion (or a literal '$' when this is
+ * not a form we know) and move *i past what we consumed.
+ */
+static void expand_variable(const char *line, size_t *i,
+                            char *buf, size_t *len)
+{
+    size_t j = *i + 1;
+
+    if (line[j] == '?') {
+        char number[16];
+
+        snprintf(number, sizeof number, "%d", last_status);
+        add_text(buf, len, number);
+        *i = j + 1;
+        return;
+    }
+
+    if (line[j] == '{') {
+        size_t start = j + 1;
+        size_t end = start;
+
+        while (line[end] && line[end] != '}')
+            end++;
+
+        if (line[end] == '}') {
+            char name[128];
+
+            if (copy_name(name, sizeof name, line, start, end)) {
+                const char *value = getenv(name);
+
+                if (value)
+                    add_text(buf, len, value);
+            }
+            *i = end + 1;
+            return;
+        }
+
+        /* No closing brace: treat the '$' literally. */
+        add_char(buf, len, '$');
+        *i = j;
+        return;
+    }
+
+    if (is_name_start((unsigned char)line[j])) {
+        size_t end = j;
+        char name[128];
+
+        while (is_name_char((unsigned char)line[end]))
+            end++;
+
+        if (copy_name(name, sizeof name, line, j, end)) {
+            const char *value = getenv(name);
+
+            if (value)
+                add_text(buf, len, value);
+        }
+        *i = end;
+        return;
+    }
+
+    add_char(buf, len, '$');
+    *i = j;
+}
