@@ -1,0 +1,6 @@
+mysh
+mysh-debug
+src/*.o
+*.o
+*.out
+.mysh_history
