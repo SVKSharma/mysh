@@ -142,3 +142,58 @@ static void expand_variable(const char *line, size_t *i,
     add_char(buf, len, '$');
     *i = j;
 }
+
+/*
+ * If line[i] starts an operator, copy it into token and return its
+ * length. Otherwise return 0.
+ */
+static int copy_operator(const char *line, size_t i, char *token)
+{
+    if (line[i] == '>' && line[i + 1] == '>') {
+        token[0] = '>';
+        token[1] = '>';
+        token[2] = '\0';
+        return 2;
+    }
+
+    if (line[i] == '>' || line[i] == '<' || line[i] == '|' ||
+        line[i] == '&') {
+        token[0] = line[i];
+        token[1] = '\0';
+        return 1;
+    }
+
+    return 0;
+}
+
+/* '...' - everything is literal, even $ and \. */
+static void scan_single_quotes(const char *line, size_t *i,
+                               char *word, size_t *w)
+{
+    (*i)++;                           /* opening quote */
+    while (line[*i] && line[*i] != '\'')
+        add_char(word, w, line[(*i)++]);
+    if (line[*i] == '\'')
+        (*i)++;                       /* closing quote */
+}
+
+/* "..." - $VAR expands, and \" \\ \$ become one character. */
+static void scan_double_quotes(const char *line, size_t *i,
+                               char *word, size_t *w)
+{
+    (*i)++;                           /* opening quote */
+    while (line[*i] && line[*i] != '"') {
+        if (line[*i] == '$') {
+            expand_variable(line, i, word, w);
+        } else if (line[*i] == '\\' &&
+                   (line[*i + 1] == '"' || line[*i + 1] == '\\' ||
+                    line[*i + 1] == '$')) {
+            (*i)++;
+            add_char(word, w, line[(*i)++]);
+        } else {
+            add_char(word, w, line[(*i)++]);
+        }
+    }
+    if (line[*i] == '"')
+        (*i)++;                       /* closing quote */
+}
