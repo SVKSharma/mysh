@@ -197,3 +197,47 @@ static void scan_double_quotes(const char *line, size_t *i,
     if (line[*i] == '"')
         (*i)++;                       /* closing quote */
 }
+
+/*
+ * Read one word into `word` and return 0, or return -1 if it does not
+ * fit in WORD_MAX. The caller has already checked for whitespace and
+ * operators, so this always consumes at least one character.
+ */
+static int scan_word(const char *line, size_t *i, char *word)
+{
+    size_t w = 0;
+
+    word_overflow = 0;
+
+    while (line[*i] && !is_space((unsigned char)line[*i]) &&
+           !is_operator(line[*i])) {
+        char c = line[*i];
+
+        if (c == '\'')
+            scan_single_quotes(line, i, word, &w);
+        else if (c == '"')
+            scan_double_quotes(line, i, word, &w);
+        else if (c == '\\' && line[*i + 1]) {
+            (*i)++;                   /* skip the backslash */
+            add_char(word, &w, line[(*i)++]);
+        } else if (c == '$')
+            expand_variable(line, i, word, &w);
+        else if (c == '~' && w == 0) {
+            const char *home = getenv("HOME");
+
+            add_text(word, &w, home ? home : "~");
+            (*i)++;
+        } else {
+            add_char(word, &w, line[(*i)++]);
+        }
+    }
+
+    word[w] = '\0';
+
+    if (word_overflow) {
+        fprintf(stderr, "mysh: word is too long (limit %d)\n",
+                WORD_MAX - 1);
+        return -1;
+    }
+    return 0;
+}
