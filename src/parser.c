@@ -278,3 +278,61 @@ static int tokenize(const char *line, char tokens[][WORD_MAX], int max_tokens)
 
     return n;
 }
+
+/*
+ * Reset the pipeline after a syntax error. There is nothing to free;
+ * this only makes sure the caller cannot accidentally execute a
+ * half-parsed line.
+ */
+static int fail(Pipeline *p)
+{
+    memset(p, 0, sizeof *p);
+    return -1;
+}
+
+/*
+ * Handle '<', '>' and '>>'. They consume the next token as a filename.
+ */
+static int add_redirect(Command *cur, char tokens[][WORD_MAX],
+                        int ntok, int *ti, const char *token)
+{
+    int input = (strcmp(token, "<") == 0);
+    int append = (strcmp(token, ">>") == 0);
+
+    if (++(*ti) >= ntok) {
+        fprintf(stderr, "mysh: syntax error: '%s' needs a filename\n", token);
+        return -1;
+    }
+    if (is_operator(tokens[*ti][0])) {
+        fprintf(stderr, "mysh: syntax error near '%s'\n", tokens[*ti]);
+        return -1;
+    }
+
+    if (input) {
+        snprintf(cur->infile, sizeof cur->infile, "%s", tokens[*ti]);
+        cur->has_infile = 1;
+    } else {
+        snprintf(cur->outfile, sizeof cur->outfile, "%s", tokens[*ti]);
+        cur->has_outfile = 1;
+        cur->append = append;
+    }
+    return 0;
+}
+
+/*
+ * Add one argument to the current command. argv[] points into words[],
+ * so the array needs a NULL slot after the last real argument.
+ */
+static int add_argument(Command *cur, const char *token)
+{
+    if (cur->argc >= MAX_ARGS) {
+        fprintf(stderr, "mysh: too many arguments (limit %d)\n", MAX_ARGS);
+        return -1;
+    }
+
+    snprintf(cur->words[cur->argc], WORD_MAX, "%s", token);
+    cur->argv[cur->argc] = cur->words[cur->argc];
+    cur->argc++;
+    cur->argv[cur->argc] = NULL;
+    return 0;
+}
