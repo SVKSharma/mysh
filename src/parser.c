@@ -241,3 +241,40 @@ static int scan_word(const char *line, size_t *i, char *word)
     }
     return 0;
 }
+
+/*
+ * Split the line into tokens. Operators become their own tokens.
+ * Returns the number of tokens, or -1 on error.
+ */
+static int tokenize(const char *line, char tokens[][WORD_MAX], int max_tokens)
+{
+    int n = 0;
+    size_t i = 0;
+
+    while (line[i]) {
+        int op_len;
+
+        while (is_space((unsigned char)line[i]))
+            i++;
+        if (!line[i])
+            break;
+
+        if (n >= max_tokens) {
+            fprintf(stderr, "mysh: too many tokens\n");
+            return -1;
+        }
+
+        op_len = copy_operator(line, i, tokens[n]);
+        if (op_len > 0) {
+            i += (size_t)op_len;
+            n++;
+            continue;
+        }
+
+        if (scan_word(line, &i, tokens[n]) < 0)
+            return -1;
+        n++;
+    }
+
+    return n;
+}
