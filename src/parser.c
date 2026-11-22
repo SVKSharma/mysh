@@ -336,3 +336,57 @@ static int add_argument(Command *cur, const char *token)
     cur->argv[cur->argc] = NULL;
     return 0;
 }
+
+int parse_line(const char *line, Pipeline *p)
+{
+    char tokens[MAX_TOKENS][WORD_MAX];
+    int ntok;
+    int stage = 0;
+    Command *cur;
+
+    memset(p, 0, sizeof *p);
+    snprintf(p->raw, sizeof p->raw, "%s", line);
+
+    ntok = tokenize(line, tokens, MAX_TOKENS);
+    if (ntok < 0)
+        return fail(p);
+    if (ntok == 0)
+        return 1;                     /* empty line */
+
+    p->ncmds = 1;
+    cur = &p->cmds[0];
+
+    for (int ti = 0; ti < ntok; ti++) {
+        char *token = tokens[ti];
+
+        if (strcmp(token, "|") == 0) {
+            if (cur->argc == 0) {
+                fprintf(stderr,
+                        "mysh: syntax error: empty command before '|'\n");
+                return fail(p);
+            }
+            if (++stage >= MAX_STAGES) {
+                fprintf(stderr, "mysh: pipeline is limited to %d commands\n",
+                        MAX_STAGES);
+                return fail(p);
+            }
+            cur = &p->cmds[stage];
+            p->ncmds = stage + 1;
+        } else if (strcmp(token, "<") == 0 || strcmp(token, ">") == 0 ||
+                   strcmp(token, ">>") == 0) {
+            if (add_redirect(cur, tokens, ntok, &ti, token) < 0)
+                return fail(p);
+        } else if (strcmp(token, "&") == 0) {
+            p->background = 1;
+        } else if (add_argument(cur, token) < 0) {
+            return fail(p);
+        }
+    }
+
+    if (cur->argc == 0) {
+        fprintf(stderr, "mysh: syntax error: empty command\n");
+        return fail(p);
+    }
+
+    return 0;
+}
