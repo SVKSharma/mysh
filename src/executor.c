@@ -54,3 +54,35 @@ static int redirect_from(const char *path)
     close(fd);
     return 0;
 }
+
+/* Point fd 0 at /dev/null so a background job cannot steal the keyboard. */
+static void redirect_stdin_from_null(void)
+{
+    int fd = open("/dev/null", O_RDONLY);
+
+    if (fd < 0)
+        return;
+    dup2(fd, STDIN_FILENO);
+    close(fd);
+}
+
+/* Close every pipe descriptor. Each end is used exactly once. */
+static void close_pipes(int pipes[][2], int count)
+{
+    for (int i = 0; i < count; i++) {
+        close(pipes[i][0]);
+        close(pipes[i][1]);
+    }
+}
+
+/*
+ * The shell ignores SIGINT and SIGTSTP; ignored signals survive exec.
+ * Reset them so Ctrl+C can interrupt the new program and Ctrl+Z can stop
+ * it. SIGCHLD is reset too because the child does not run our handler.
+ */
+static void reset_child_signals(void)
+{
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTSTP, SIG_DFL);
+    signal(SIGCHLD, SIG_DFL);
+}
