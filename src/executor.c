@@ -137,3 +137,68 @@ static void run_child_stage(Pipeline *p, int index, int pipes[][2])
     fprintf(stderr, "mysh: %s: %s\n", c->argv[0], strerror(errno));
     _exit(127);
 }
+
+/*
+ * Fork one child per stage. Returns how many were started; a fork
+ * failure ends the loop and the caller closes the remaining pipes.
+ */
+static int spawn_stages(Pipeline *p, int pipes[][2], pid_t *pids)
+{
+    int started = 0;
+
+    for (int i = 0; i < p->ncmds; i++) {
+        pid_t pid = fork();
+
+        if (pid < 0) {
+            perror("mysh: fork");
+            break;
+        }
+        if (pid == 0)
+            run_child_stage(p, i, pipes);
+
+        pids[i] = pid;
+        started++;
+    }
+
+    return started;
+}
+
+/* Turn one waitpid status into the exit code the shell reports. */
+static int status_code(int child_status)
+{
+    if (WIFEXITED(child_status))
+        return WEXITSTATUS(child_status);
+    if (WIFSIGNALED(child_status))
+        return 128 + WTERMSIG(child_status);
+    if (WIFSTOPPED(child_status))
+        return 128 + WSTOPSIG(child_status);
+    return 1;
+}
+
+/*
+ * Wait for every foreground stage. WUNTRACED makes waitpid return when
+ * a child is stopped by Ctrl+Z, not only when it exits.
+ */
+static int wait_foreground(pid_t *pids, int count)
+{
+    int status = 0;
+
+    for (int i = 0; i < count; i++) {
+        int child_status = 0;
+        pid_t got;
+
+        do {
+            got = waitpid(pids[i], &child_status, WUNTRACED);
+        } while (got < 0 && errno == EINTR);
+
+        if (got < 0)
+            continue;
+
+        if (WIFSTOPPED(child_status))
+            fprintf(stderr, "mysh: [%d] Stopped\n", (int)pids[i]);
+
+        status = status_code(child_status);
+    }
+
+    return status;
+}
