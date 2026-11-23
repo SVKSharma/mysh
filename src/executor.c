@@ -86,3 +86,54 @@ static void reset_child_signals(void)
     signal(SIGTSTP, SIG_DFL);
     signal(SIGCHLD, SIG_DFL);
 }
+
+/*
+ * Child side of fork(): connect the two pipe ends this stage needs,
+ * apply file redirections, and close everything else.
+ *
+ * Files win over pipes, so "cmd > f | next" writes to f.
+ */
+static int setup_child(const Pipeline *p, int index, int pipes[][2])
+{
+    const Command *c = &p->cmds[index];
+    int pipe_count = p->ncmds - 1;
+
+    if (index > 0)
+        dup2(pipes[index - 1][0], STDIN_FILENO);
+    if (index < pipe_count)
+        dup2(pipes[index][1], STDOUT_FILENO);
+
+    if (c->has_infile && redirect_from(c->infile) < 0)
+        return -1;
+    if (c->has_outfile &&
+        redirect_to(c->outfile, STDOUT_FILENO, c->append) < 0)
+        return -1;
+
+    if (p->background && index == 0 && !c->has_infile)
+        redirect_stdin_from_null();
+
+    /* Dropping the parent's copies is what lets the reader see EOF. */
+    close_pipes(pipes, pipe_count);
+    reset_child_signals();
+    return 0;
+}
+
+/*
+ * Run the stage in the child. A builtin is called here (not exec'd) so
+ * its stdout is already the pipe or file.
+ */
+static void run_child_stage(Pipeline *p, int index, int pipes[][2])
+{
+    Command *c = &p->cmds[index];
+
+    if (setup_child(p, index, pipes) < 0)
+        _exit(1);
+
+    if (is_builtin(c->argv[0]))
+        _exit(run_builtin(c));
+
+    execvp(c->argv[0], c->argv);
+
+    fprintf(stderr, "mysh: %s: %s\n", c->argv[0], strerror(errno));
+    _exit(127);
+}
