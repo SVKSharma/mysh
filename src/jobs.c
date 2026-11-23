@@ -43,3 +43,47 @@ static void clear_pid(Job *job, pid_t pid)
         return;
     }
 }
+
+/*
+ * Record what happened to one pid of a job. A stopped process keeps its
+ * pid; an exited process clears its slot.
+ */
+static void note_status(Job *job, pid_t pid, int status)
+{
+    if (WIFSTOPPED(status)) {
+        job->state = JOB_STOPPED;
+        return;
+    }
+
+    clear_pid(job, pid);
+}
+
+/* Look up the job that owns `pid`, or return NULL. */
+static Job *job_with_pid(pid_t pid)
+{
+    for (int i = 0; i < MAX_JOBS; i++) {
+        Job *job = &jobs[i];
+
+        if (job->state == JOB_FREE || job->state == JOB_DONE)
+            continue;
+
+        for (int k = 0; k < job->npids; k++) {
+            if (job->pids[k] == pid)
+                return job;
+        }
+    }
+    return NULL;
+}
+
+/* Reap one specific pid without blocking. */
+static void poll_pid(Job *job, pid_t pid)
+{
+    int status;
+    pid_t got;
+
+    got = waitpid(pid, &status, WNOHANG | WUNTRACED);
+    if (got == pid)
+        note_status(job, pid, status);
+    else if (got < 0 && errno == ECHILD)
+        clear_pid(job, pid);
+}
