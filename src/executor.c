@@ -202,3 +202,42 @@ static int wait_foreground(pid_t *pids, int count)
 
     return status;
 }
+
+int execute_pipeline(Pipeline *p)
+{
+    int pipes[MAX_STAGES][2];
+    pid_t pids[MAX_STAGES];
+    int started;
+
+    /*
+     * A single builtin without a pipe or '&' must run in the shell
+     * itself: cd changes the shell's directory, export changes its
+     * environment, exit must end the REPL. Forking them would affect
+     * only the child.
+     */
+    if (p->ncmds == 1 && !p->background && is_builtin(p->cmds[0].argv[0]))
+        return run_builtin(&p->cmds[0]);
+
+    /* n commands need n-1 pipes: a | b | c uses two. */
+    for (int i = 0; i < p->ncmds - 1; i++) {
+        if (pipe(pipes[i]) < 0) {
+            perror("mysh: pipe");
+            return 1;
+        }
+    }
+
+    started = spawn_stages(p, pipes, pids);
+
+    /* The parent has no use for any pipe descriptor. */
+    close_pipes(pipes, p->ncmds - 1);
+
+    if (started == 0)
+        return 1;
+
+    if (p->background) {
+        jobs_add(pids, started, p->raw);
+        return 0;
+    }
+
+    return wait_foreground(pids, started);
+}
