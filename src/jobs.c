@@ -137,3 +137,42 @@ void jobs_init(void)
     install_handler(SIGINT, SIG_IGN);
     install_handler(SIGTSTP, SIG_IGN);
 }
+
+int jobs_add(pid_t *pids, int npids, const char *cmdline)
+{
+    for (int i = 0; i < MAX_JOBS; i++) {
+        Job *job = &jobs[i];
+
+        if (job->state != JOB_FREE)
+            continue;
+
+        job->id = next_job_id++;
+        job->lead_pid = pids[0];
+        job->npids = npids;
+        job->state = JOB_RUNNING;
+        for (int k = 0; k < npids; k++)
+            job->pids[k] = pids[k];
+        for (int k = npids; k < MAX_STAGES; k++)
+            job->pids[k] = 0;
+        snprintf(job->cmdline, sizeof job->cmdline, "%s", cmdline);
+
+        fprintf(stderr, "[%d] %d\n", job->id, (int)pids[0]);
+        return job->id;
+    }
+
+    fprintf(stderr, "mysh: too many background jobs (limit %d)\n", MAX_JOBS);
+    return -1;
+}
+
+void jobs_reap(void)
+{
+    int status;
+    pid_t pid;
+
+    while ((pid = waitpid(-1, &status, WNOHANG | WUNTRACED)) > 0) {
+        Job *job = job_with_pid(pid);
+
+        if (job)
+            note_status(job, pid, status);
+    }
+}
