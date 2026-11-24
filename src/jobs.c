@@ -87,3 +87,53 @@ static void poll_pid(Job *job, pid_t pid)
     else if (got < 0 && errno == ECHILD)
         clear_pid(job, pid);
 }
+
+static void on_sigchld(int signo)
+{
+    int saved_errno = errno;
+
+    (void)signo;
+
+    /*
+     * waitpid() is one of the few functions that is safe to call from a
+     * signal handler. printf() is not, which is why this handler only
+     * updates the table.
+     */
+    for (int i = 0; i < MAX_JOBS; i++) {
+        Job *job = &jobs[i];
+
+        if (job->state == JOB_FREE || job->state == JOB_DONE)
+            continue;
+
+        for (int k = 0; k < job->npids; k++) {
+            if (job->pids[k] > 0)
+                poll_pid(job, job->pids[k]);
+        }
+    }
+
+    errno = saved_errno;
+}
+
+/* Install a handler, printing a message if the kernel refuses. */
+static void install_handler(int signo, void (*handler)(int))
+{
+    struct sigaction sa;
+
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = handler;
+    sigemptyset(&sa.sa_mask);
+    /* SA_RESTART keeps a foreground waitpid from failing on SIGCHLD. */
+    sa.sa_flags = (handler == SIG_IGN) ? 0 : SA_RESTART;
+
+    if (sigaction(signo, &sa, NULL) < 0)
+        perror("mysh: sigaction");
+}
+
+void jobs_init(void)
+{
+    memset(jobs, 0, sizeof jobs);
+
+    install_handler(SIGCHLD, on_sigchld);
+    install_handler(SIGINT, SIG_IGN);
+    install_handler(SIGTSTP, SIG_IGN);
+}
