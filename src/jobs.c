@@ -176,3 +176,47 @@ void jobs_reap(void)
             note_status(job, pid, status);
     }
 }
+
+static const char *state_name(int state)
+{
+    if (state == JOB_RUNNING)
+        return "Running";
+    if (state == JOB_STOPPED)
+        return "Stopped";
+    return "Done";
+}
+
+void jobs_list(void)
+{
+    int shown = 0;
+
+    for (int i = 0; i < MAX_JOBS; i++) {
+        Job *job = &jobs[i];
+
+        if (job->state == JOB_FREE)
+            continue;
+
+        shown = 1;
+
+        printf("[%d] %-6d %-7s %s\n", job->id, (int)job->lead_pid,
+               state_name(job->state), job->cmdline);
+
+        /* Listing is also the cleanup point for finished jobs. */
+        if (job->state == JOB_DONE)
+            job->state = JOB_FREE;
+    }
+
+    if (!shown)
+        printf("(no jobs)\n");
+}
+
+int jobs_running_count(void)
+{
+    int count = 0;
+
+    for (int i = 0; i < MAX_JOBS; i++) {
+        if (jobs[i].state == JOB_RUNNING || jobs[i].state == JOB_STOPPED)
+            count++;
+    }
+    return count;
+}
