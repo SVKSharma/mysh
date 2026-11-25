@@ -130,3 +130,56 @@ void history_search(const char *pattern)
     if (!found)
         printf("(no match)\n");
 }
+
+int history_expand(const char *line, char *out, size_t out_size)
+{
+    size_t consumed;
+    long number = 0;
+    const char *entry;
+    int written;
+
+    if (line[0] != '!') {
+        snprintf(out, out_size, "%s", line);
+        return 0;
+    }
+
+    if (line[1] == '!') {
+        consumed = 2;
+        number = count;
+    } else if (isdigit((unsigned char)line[1])) {
+        char *end;
+
+        number = strtol(line + 1, &end, 10);
+        consumed = (size_t)(end - line);
+    } else {
+        snprintf(out, out_size, "%s", line);
+        return 0;
+    }
+
+    /* "!!foo" is not an event designator; leave it alone. */
+    {
+        char after = line[consumed];
+
+        if (after != '\0' && !isspace((unsigned char)after) &&
+            !strchr("|<>;&", after)) {
+            snprintf(out, out_size, "%s", line);
+            return 0;
+        }
+    }
+
+    if (number < 1 || number > count) {
+        fprintf(stderr, "mysh: %.*s: event not found\n", (int)consumed, line);
+        out[0] = '\0';
+        return -1;
+    }
+
+    entry = entries[number - 1];
+    written = snprintf(out, out_size, "%s%s", entry, line + consumed);
+    if (written < 0 || (size_t)written >= out_size) {
+        fprintf(stderr, "mysh: expanded command is too long\n");
+        out[0] = '\0';
+        return -1;
+    }
+
+    return 1;
+}
