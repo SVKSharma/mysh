@@ -115,3 +115,18 @@ void history_print(void)
     for (int i = 0; i < count; i++)
         printf("%4d  %s\n", i + 1, entries[i]);
 }
+
+void history_search(const char *pattern)
+{
+    int found = 0;
+
+    for (int i = 0; i < count; i++) {
+        if (strstr(entries[i], pattern)) {
+            printf("%4d  %s\n", i + 1, entries[i]);
+            found = 1;
+        }
+    }
+
+    if (!found)
+        printf("(no match)\n");
+}
