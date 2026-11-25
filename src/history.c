@@ -75,3 +75,43 @@ void history_init(void)
     }
     fclose(f);
 }
+
+void history_add(const char *line)
+{
+    char *path;
+    FILE *f;
+    int visible = 0;
+
+    for (int i = 0; line[i]; i++) {
+        if (!isspace((unsigned char)line[i])) {
+            visible = 1;
+            break;
+        }
+    }
+    if (!visible)
+        return;
+
+    if (!remember(line))
+        return;                       /* empty or repeated: not history */
+
+    path = history_path();
+    if (!path)
+        return;
+
+    f = fopen(path, "a");
+    if (!f)
+        return;                       /* history still works in memory */
+    fprintf(f, "%s\n", line);
+    fclose(f);
+}
+
+void history_print(void)
+{
+    if (count == 0) {
+        printf("(history is empty)\n");
+        return;
+    }
+
+    for (int i = 0; i < count; i++)
+        printf("%4d  %s\n", i + 1, entries[i]);
+}
