@@ -169,3 +169,55 @@ static int builtin_export(Command *c)
 
     return status;
 }
+
+/* ------------------------------------------------------------------ */
+/* dispatch                                                           */
+/* ------------------------------------------------------------------ */
+
+int is_builtin(const char *name)
+{
+    static const char *names[] = {
+        "cd", "pwd", "help", "exit", "history", "jobs", "export", "sysmon",
+        NULL
+    };
+
+    for (int i = 0; names[i]; i++) {
+        if (strcmp(name, names[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+int run_builtin(Command *c)
+{
+    const char *name = c->argv[0];
+
+    if (strcmp(name, "cd") == 0)
+        return builtin_cd(c);
+    if (strcmp(name, "pwd") == 0)
+        return builtin_pwd();
+    if (strcmp(name, "help") == 0)
+        return builtin_help();
+    if (strcmp(name, "exit") == 0)
+        return builtin_exit(c);
+
+    if (strcmp(name, "history") == 0) {
+        if (c->argc > 1)
+            history_search(c->argv[1]);
+        else
+            history_print();
+        return 0;
+    }
+    if (strcmp(name, "jobs") == 0) {
+        jobs_reap();
+        jobs_list();
+        return 0;
+    }
+    if (strcmp(name, "export") == 0)
+        return builtin_export(c);
+    if (strcmp(name, "sysmon") == 0)
+        return run_sysmon();
+
+    fprintf(stderr, "mysh: %s: not a builtin\n", name);
+    return 1;
+}
