@@ -30,3 +30,48 @@ static char *history_path(void)
     snprintf(path, sizeof path, "%s/.mysh_history", home);
     return path;
 }
+
+/*
+ * Add to the in-memory list only; used while loading the file too.
+ * Returns 1 if the line was stored, 0 if it was empty or a duplicate.
+ */
+static int remember(const char *line)
+{
+    if (line[0] == '\0')
+        return 0;
+
+    if (count > 0 && strcmp(entries[count - 1], line) == 0)
+        return 0;                     /* ignore a repeated command */
+
+    if (count == HISTORY_MAX) {
+        memmove(&entries[0], &entries[1],
+                sizeof(entries[0]) * (HISTORY_MAX - 1));
+        count--;
+    }
+
+    snprintf(entries[count], sizeof entries[count], "%s", line);
+    count++;
+    return 1;
+}
+
+void history_init(void)
+{
+    char *path = history_path();
+    char line[LINE_MAX_LEN];
+    FILE *f;
+
+    count = 0;
+
+    if (!path)
+        return;
+
+    f = fopen(path, "r");
+    if (!f)
+        return;                       /* first run: nothing to load */
+
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\n")] = '\0';
+        remember(line);
+    }
+    fclose(f);
+}
