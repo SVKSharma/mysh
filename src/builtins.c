@@ -104,3 +104,68 @@ static int builtin_exit(Command *c)
         status = atoi(c->argv[1]);
     exit(status);
 }
+
+/* ------------------------------------------------------------------ */
+/* export                                                             */
+/* ------------------------------------------------------------------ */
+
+static int valid_var_name(const char *name)
+{
+    if (!isalpha((unsigned char)name[0]) && name[0] != '_')
+        return 0;
+
+    for (int i = 1; name[i]; i++) {
+        if (!isalnum((unsigned char)name[i]) && name[i] != '_')
+            return 0;
+    }
+    return 1;
+}
+
+static int builtin_export(Command *c)
+{
+    int status = 0;
+
+    if (c->argc == 1) {
+        for (char **env = environ; *env; env++)
+            printf("%s\n", *env);
+        return 0;
+    }
+
+    for (int i = 1; i < c->argc; i++) {
+        char *arg = c->argv[i];
+        char *eq = strchr(arg, '=');
+        char name[128];
+
+        if (!eq) {
+            /* "export NAME" just reports the current value. */
+            const char *value = getenv(arg);
+            if (value)
+                printf("%s=%s\n", arg, value);
+            else
+                fprintf(stderr, "mysh: export: %s: not set\n", arg);
+            continue;
+        }
+
+        size_t len = (size_t)(eq - arg);
+        if (len >= sizeof name) {
+            fprintf(stderr, "mysh: export: name too long\n");
+            status = 1;
+            continue;
+        }
+
+        memcpy(name, arg, len);
+        name[len] = '\0';
+
+        if (!valid_var_name(name)) {
+            fprintf(stderr, "mysh: export: '%s' is not a valid name\n", name);
+            status = 1;
+            continue;
+        }
+        if (setenv(name, eq + 1, 1) < 0) {
+            perror("mysh: export");
+            status = 1;
+        }
+    }
+
+    return status;
+}
