@@ -65,3 +65,81 @@ static void read_memory(long *total, long *free_kb, long *avail)
     }
     fclose(f);
 }
+
+/*
+ * Parse one stat line. `buf` must be writable because strtok() writes
+ * NUL bytes into it. After the last ')' the fields are:
+ *   3 = state, 4 = ppid, 14 = utime, 15 = stime, 24 = rss.
+ */
+static int parse_stat(char *buf, ProcInfo *info)
+{
+    char *open = strchr(buf, '(');
+    char *close = strrchr(buf, ')');
+    char *tok;
+    size_t len;
+    int field;
+
+    if (!open || !close || close <= open)
+        return -1;
+
+    len = (size_t)(close - open - 1);
+    if (len >= sizeof info->name)
+        len = sizeof info->name - 1;
+    memcpy(info->name, open + 1, len);
+    info->name[len] = '\0';
+
+    info->state = '?';
+    info->ppid = -1;
+    info->utime = 0;
+    info->stime = 0;
+    info->rss = 0;
+
+    tok = strtok(close + 1, " ");
+    field = 3;
+    while (tok) {
+        switch (field) {
+        case 3:
+            info->state = tok[0];
+            break;
+        case 4:
+            info->ppid = atoi(tok);
+            break;
+        case 14:
+            info->utime = strtoul(tok, NULL, 10);
+            break;
+        case 15:
+            info->stime = strtoul(tok, NULL, 10);
+            break;
+        case 24:
+            info->rss = strtol(tok, NULL, 10);
+            break;
+        default:
+            break;
+        }
+        tok = strtok(NULL, " ");
+        field++;
+    }
+    return 0;
+}
+
+/* Read and parse /proc/<pid_text>/stat. */
+static int read_proc_stat(const char *pid_text, ProcInfo *info)
+{
+    char path[300];
+    char buf[1024];
+    FILE *f;
+    int ok;
+
+    snprintf(path, sizeof path, "/proc/%s/stat", pid_text);
+    f = fopen(path, "r");
+    if (!f)
+        return -1;
+    if (!fgets(buf, sizeof buf, f)) {
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    ok = parse_stat(buf, info);
+    return ok;
+}
