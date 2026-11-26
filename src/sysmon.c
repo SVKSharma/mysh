@@ -197,3 +197,47 @@ static void print_children(pid_t self)
     if (!found)
         printf("  (none)\n");
 }
+
+int run_sysmon(void)
+{
+    long total, free_kb, avail;
+    double up = 0.0, load1 = 0.0, load5 = 0.0, load15 = 0.0;
+    FILE *f;
+    pid_t self = getpid();
+
+    jobs_reap();                      /* count jobs accurately */
+
+    f = fopen("/proc/uptime", "r");
+    if (f) {
+        if (fscanf(f, "%lf", &up) != 1)
+            up = 0.0;
+        fclose(f);
+    }
+
+    f = fopen("/proc/loadavg", "r");
+    if (f) {
+        if (fscanf(f, "%lf %lf %lf", &load1, &load5, &load15) != 3)
+            load1 = load5 = load15 = 0.0;
+        fclose(f);
+    }
+
+    read_memory(&total, &free_kb, &avail);
+
+    {
+        long seconds = (long)up;
+
+        printf("mysh pid        : %d\n", (int)self);
+        printf("parent pid      : %d\n", (int)getppid());
+        printf("uptime          : %ldh %ldm %lds\n",
+               seconds / 3600, (seconds % 3600) / 60, seconds % 60);
+    }
+
+    printf("load average    : %.2f %.2f %.2f\n", load1, load5, load15);
+    memory_line("memory total", total);
+    memory_line("memory free", free_kb);
+    memory_line("memory available", avail);
+    printf("background jobs : %d\n", jobs_running_count());
+
+    print_children(self);
+    return 0;
+}
