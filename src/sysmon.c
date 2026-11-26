@@ -143,3 +143,57 @@ static int read_proc_stat(const char *pid_text, ProcInfo *info)
     ok = parse_stat(buf, info);
     return ok;
 }
+
+/* Print one row of the child table. */
+static void print_child_row(const char *pid_text, const ProcInfo *info)
+{
+    double cpu = (double)(info->utime + info->stime) /
+                 (double)sysconf(_SC_CLK_TCK);
+    double rss_mb = (double)info->rss * (double)sysconf(_SC_PAGESIZE) /
+                    (1024.0 * 1024.0);
+
+    if (rss_mb < 0.0)
+        rss_mb = 0.0;
+
+    printf("%-7s %-6c %-8.2f %-8.1f %s\n",
+           pid_text, info->state, cpu, rss_mb, info->name);
+}
+
+/*
+ * Walk /proc and print the processes whose parent is this shell.
+ * A process can exit between readdir and fopen; that is normal, so a
+ * failed read is simply skipped.
+ */
+static void print_children(pid_t self)
+{
+    DIR *proc = opendir("/proc");
+    struct dirent *entry;
+    int found = 0;
+
+    if (!proc) {
+        perror("mysh: sysmon: /proc");
+        return;
+    }
+
+    printf("\n%-7s %-6s %-8s %-8s %s\n",
+           "PID", "STATE", "CPU(s)", "RSS(MB)", "COMMAND");
+
+    while ((entry = readdir(proc)) != NULL) {
+        ProcInfo info;
+
+        if (!isdigit((unsigned char)entry->d_name[0]))
+            continue;
+        if (read_proc_stat(entry->d_name, &info) < 0)
+            continue;
+        if (info.ppid != (int)self)
+            continue;
+
+        print_child_row(entry->d_name, &info);
+        found = 1;
+    }
+
+    closedir(proc);
+
+    if (!found)
+        printf("  (none)\n");
+}
