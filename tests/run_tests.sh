@@ -374,3 +374,46 @@ else
 fi
 
 # ------------------------------------------------------------------ #
+section "history"
+
+export HOME="$TMP/hist-home"
+mkdir -p "$HOME"
+
+run_shell 'echo hist-marker-abc
+history'
+assert_contains "hist-marker-abc" "history lists earlier commands"
+assert_contains "1  echo hist-marker-abc" "history entries are numbered"
+
+run_shell 'echo search-marker-xyz
+history search-marker'
+assert_contains "search-marker-xyz" "history <text> searches entries"
+
+run_shell 'history'
+assert_contains "hist-marker-abc" "history survives a restart"
+
+export HOME="$TMP/replay-home"
+mkdir -p "$HOME"
+
+printf 'echo replayed\n!!' | timeout 10 "$BIN" > "$TMP/replay.out" 2>&1
+replayed="$(strip_prompts < "$TMP/replay.out" | grep -c '^replayed$' || true)"
+assert_eq "$replayed" "2" "!! runs the previous command again"
+
+export HOME="$TMP/bang-home"
+mkdir -p "$HOME"
+
+printf 'echo alpha\necho beta\n!1\n' | timeout 10 "$BIN" > "$TMP/bang.out" 2>&1
+alpha="$(strip_prompts < "$TMP/bang.out" | grep -c '^alpha$' || true)"
+assert_eq "$alpha" "2" "!1 runs the first history entry"
+
+export HOME="$TMP/hist-home"
+run_shell '!999'
+assert_contains "event not found" "an unknown history event is reported"
+
+# ------------------------------------------------------------------ #
+printf '\n----------------------------------------\n'
+printf 'passed: %d   failed: %d   skipped: %d\n' "$PASS" "$FAIL" "$SKIP"
+
+if [ "$FAIL" -ne 0 ]; then
+    exit 1
+fi
+exit 0
