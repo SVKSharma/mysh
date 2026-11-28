@@ -233,3 +233,144 @@ count="$(printf '%s\n' "$OUT" | grep -c '^y$' || true)"
 assert_eq "$count" "3" "a reader that exits early does not hang the shell"
 
 # ------------------------------------------------------------------ #
+section "syntax errors"
+
+run_shell 'echo hi >'
+assert_contains "syntax error" "missing redirect target is rejected"
+
+run_shell '|'
+assert_contains "syntax error" "leading pipe is rejected"
+
+run_shell 'echo hi |'
+assert_contains "syntax error" "trailing pipe is rejected"
+
+run_shell 'echo hi >
+echo after-error'
+assert_line "after-error" "the shell survives a syntax error"
+
+# ------------------------------------------------------------------ #
+section "background jobs"
+
+# Write output to a file: a background child inherits stdout, and with a
+# command substitution the test itself would wait for that child to exit.
+start_ns="$(date +%s%N)"
+printf 'sleep 3 &\nexit\n' | timeout 1 "$BIN" > "$TMP/bg.out" 2>&1
+bg_rc=$?
+elapsed_ms=$(( ($(date +%s%N) - start_ns) / 1000000 ))
+if [ "$bg_rc" -eq 124 ]; then
+    fail "background command blocks the shell"
+elif [ "$elapsed_ms" -lt 900 ]; then
+    pass "background command returns to the prompt immediately"
+else
+    fail "background command took ${elapsed_ms}ms"
+fi
+
+run_shell 'sleep 0.5 &
+jobs
+exit'
+assert_contains "sleep 0.5" "jobs lists the background command"
+assert_contains "Running" "a live job is marked Running"
+
+run_shell 'sleep 0.2 &
+sleep 0.6
+jobs'
+assert_contains "Done" "a finished job is marked Done"
+
+run_shell 'sleep 0.5 &
+sysmon
+exit'
+assert_contains "COMMAND" "sysmon shows its child section"
+assert_contains "sleep" "sysmon lists a live child"
+
+# ------------------------------------------------------------------ #
+section "zombie reaping and Ctrl+C"
+
+if command -v ps >/dev/null 2>&1; then
+    FIFO="$TMP/fifo1"
+    mkfifo "$FIFO"
+    "$BIN" < "$FIFO" > "$TMP/zombie.out" 2>&1 &
+    SHELL_PID=$!
+    exec 9> "$FIFO"
+
+    printf 'sleep 0.1 &\nsleep 0.1 &\nsleep 0.1 &\nsleep 0.1 &\nsleep 0.1 &\n' >&9
+    sleep 0.8
+    zombies="$(ps --ppid "$SHELL_PID" -o stat= 2>/dev/null | grep -c '^Z' || true)"
+    assert_eq "$zombies" "0" "finished background jobs do not stay zombies"
+
+    printf 'exit\n' >&9
+    exec 9>&-
+    wait "$SHELL_PID" 2>/dev/null
+else
+    skip "ps not available, cannot check for zombies"
+fi
+
+if command -v pgrep >/dev/null 2>&1; then
+    FIFO="$TMP/fifo2"
+    mkfifo "$FIFO"
+    "$BIN" < "$FIFO" > "$TMP/int.out" 2>&1 &
+    SHELL_PID=$!
+    exec 9> "$FIFO"
+
+    printf 'sleep 30\n' >&9
+    sleep 0.4
+    CHILD_PID="$(pgrep -P "$SHELL_PID" sleep | head -n 1)"
+
+    if [ -n "$CHILD_PID" ]; then
+        kill -INT "$SHELL_PID" "$CHILD_PID"
+        sleep 0.3
+        printf 'echo survived-int\n' >&9
+        sleep 0.3
+        if strip_prompts < "$TMP/int.out" | grep -Fxq "survived-int"; then
+            pass "Ctrl+C stops the foreground job, not the shell"
+        else
+            fail "Ctrl+C killed the shell or left the prompt broken"
+        fi
+        kill -9 "$CHILD_PID" 2>/dev/null
+    else
+        skip "could not find the foreground child of the shell"
+    fi
+
+    printf 'exit\n' >&9
+    exec 9>&-
+    kill "$SHELL_PID" 2>/dev/null
+    wait "$SHELL_PID" 2>/dev/null
+else
+    skip "pgrep not available, cannot test SIGINT"
+fi
+
+if command -v pgrep >/dev/null 2>&1; then
+    FIFO="$TMP/fifo3"
+    mkfifo "$FIFO"
+    "$BIN" < "$FIFO" > "$TMP/tstp.out" 2>&1 &
+    SHELL_PID=$!
+    exec 9> "$FIFO"
+
+    printf 'sleep 30\n' >&9
+    sleep 0.4
+    CHILD_PID="$(pgrep -P "$SHELL_PID" sleep | head -n 1)"
+
+    if [ -n "$CHILD_PID" ]; then
+        kill -TSTP "$SHELL_PID"
+        kill -TSTP "$CHILD_PID"
+        sleep 0.4
+        printf 'echo survived-tstp\n' >&9
+        sleep 0.3
+        if strip_prompts < "$TMP/tstp.out" | grep -Fxq "survived-tstp"; then
+            pass "Ctrl+Z stops the foreground job, not the shell"
+        else
+            fail "Ctrl+Z killed the shell or left the prompt broken"
+        fi
+        kill -9 "$CHILD_PID" 2>/dev/null
+    else
+        skip "could not find the foreground child of the shell"
+    fi
+
+    printf 'exit\n' >&9
+    exec 9>&-
+    kill "$SHELL_PID" 2>/dev/null
+    wait "$SHELL_PID" 2>/dev/null
+else
+    skip "pgrep not available, cannot test SIGTSTP"
+fi
+
+# ------------------------------------------------------------------ #
