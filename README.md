@@ -244,3 +244,149 @@ A lone builtin runs in the shell process so `cd` and `export` can change shell s
 ### 5. Record the status
 
 `last_status` is the exit code of the last foreground command. `$?` reads it on the next line.
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">🔐 Signals and Job Control</font></h2>
+
+| Signal | Key | Shell | Child |
+| --- | --- | --- | --- |
+| `SIGINT` | `Ctrl+C` | ignored | reset to default, so it can be interrupted |
+| `SIGTSTP` | `Ctrl+Z` | ignored | reset to default, so it can be stopped |
+| `SIGCHLD` | process exit | custom handler reaps tracked jobs | reset to default before `exec` |
+
+The shell never suspends itself. When `waitpid` reports `WIFSTOPPED`, it prints `[pid] Stopped` and returns to the prompt. `jobs` marks the job `Stopped`. Full `fg`/`bg` job control is left for a future version, together with process groups and `tcsetpgrp`.
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">📈 The `sysmon` Dashboard</font></h2>
+
+`sysmon` reads the kernel's virtual `/proc` filesystem:
+
+| Path | Used for |
+| --- | --- |
+| `/proc/uptime` | uptime |
+| `/proc/loadavg` | 1, 5, 15 minute load average |
+| `/proc/meminfo` | total, free, available memory |
+| `/proc/<pid>/stat` | state, ppid, CPU time, RSS, command name |
+
+The command name in `stat` is inside parentheses and may contain spaces or parentheses, so the parser finds the **last** `)` and reads the fields after it. Field 3 is state, 4 is `ppid`, 14 and 15 are user and system CPU ticks, and 24 is RSS in pages. CPU seconds are `(utime + stime) / sysconf(_SC_CLK_TCK)`.
+
+Example:
+
+```text
+mysh pid        : 62717
+parent pid      : 62227
+uptime          : 49h 7m 52s
+load average    : 1.21 1.14 1.06
+memory total    : 15750 MB
+memory free     : 1474 MB
+memory available: 7989 MB
+background jobs : 1
+
+PID     STATE  CPU(s)   RSS(MB)  COMMAND
+62720   S      0.00     2.1      sleep
+```
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">⚙️ Design Decisions</font></h2>
+
+- **C, not C++.** The proposal specifies C11, and POSIX APIs are C APIs. C++ does not make `fork`, `pipe`, `dup2`, or `execvp` simpler.
+- **Fixed arrays, no `malloc`.** There are no leaks, double-frees, or ownership rules. Cleanup is `memset`. The trade-off is documented limits.
+- **Builtins in the shell process.** `cd` and `export` must affect the shell itself; a forked child would change only its own state. A builtin inside a pipeline runs in the child so its output goes into the pipe.
+- **All children forked before waiting.** Waiting stage by stage would deadlock when a pipeline moves more data than the pipe buffer.
+- **The shell ignores `SIGINT` and `SIGTSTP`.** Ignored signals survive `exec`, so every child resets them before running the real program.
+
+### Limits
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `MAX_ARGS` | 32 | arguments in one command |
+| `MAX_STAGES` | 8 | commands in one pipeline |
+| `MAX_JOBS` | 32 | tracked background jobs |
+| `LINE_MAX_LEN` | 1024 | input line length |
+| `WORD_MAX` | 256 | one word after expansion |
+| `HISTORY_MAX` | 100 | remembered commands |
+| `JOB_CMDLEN` | 256 | command text shown by `jobs` |
+
+These are deliberate. A production shell would grow them or use a dynamic parser.
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">🧪 Test Coverage</font></h2>
+
+`tests/run_tests.sh` starts the real binary for every test and uses a temporary `HOME`, so the real history file is never touched.
+
+| Area | Tests |
+| --- | ---: |
+| Startup and prompt | 5 |
+| Word splitting and quotes | 6 |
+| Builtins | 11 |
+| Redirection | 8 |
+| Pipes | 6 |
+| Syntax errors | 4 |
+| Background jobs and `sysmon` | 6 |
+| Zombie reaping and signals | 3 |
+| History | 7 |
+| **Total** | **56** |
+
+The signal tests use a FIFO to keep the shell alive, send `SIGINT` or `SIGTSTP` to the foreground child, and check that the shell still reads the next command.
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">🧭 Demo Script</font></h2>
+
+Run `./mysh`, then paste these one at a time:
+
+```sh
+pwd
+cd /tmp
+pwd
+cd ~
+help
+
+echo hello world
+echo "spaces   stay"
+echo '$HOME is literal'
+echo "$HOME expands"
+
+ls > listing.txt
+echo "second line" >> listing.txt
+wc -l < listing.txt
+cat listing.txt
+
+ls | wc -l
+seq 1 100 | grep 7 | wc -l
+
+sleep 30 &
+jobs
+sysmon
+
+sleep 100        # press Ctrl+C
+
+history
+history sleep
+!!
+
+exit
+```
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">🤝 Team and Contributions</font></h2>
+
+| Member | GitHub | Responsibility |
+| --- | --- | --- |
+| **Showvik Sharma** | [SVKSharma](https://github.com/SVKSharma) | Core: `shell.h`, `main.c`, `parser.c`, `executor.c`, `jobs.c` |
+| **Nihal** | [fmnihal459](https://github.com/fmnihal459) | Features: `builtins.c`, `history.c` |
+| **Raisa** | [raisa0-catt](https://github.com/raisa0-catt) | QA: `sysmon.c`, `tests/run_tests.sh`, documentation |
+
+Each member owns their modules and committed them one piece at a time, so the git log maps file by file onto the table above.
+
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">✅ Project Notes</font></h2>
+
+- The shell is not a login shell. Do not add it to `/etc/passwd`.
+- `Ctrl+Z` stops the foreground job, but `fg` and `bg` are not implemented yet. Use `kill` to end a stopped job.
+- A background job's stdout is still the terminal, so its output can interleave with the prompt.
+- `$VAR` expansion does not split the value on spaces. `VAR="a b"` becomes one argument.
+- Globbing (`*.c`), `&&`, `||`, `;`, subshells, and `2>` are not implemented.
+- The project targets Linux because `sysmon` reads `/proc`. On macOS the rest of the shell works, but `sysmon` reports that `/proc` is missing.
+
+Thank you for reading. `mysh` was built for the **CSE 322 Operating System Lab** to show process creation, pipes, redirection, signals, and the `/proc` filesystem in one readable C program.
+
+---
+
+<div align="center">
+
+Built with 🐧 by <a href="https://github.com/SVKSharma">Showvik</a>, <a href="https://github.com/fmnihal459">Nihal</a>, and <a href="https://github.com/raisa0-catt">Raisa</a>
+
+</div>
