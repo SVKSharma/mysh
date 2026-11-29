@@ -7,6 +7,7 @@
  *
  *   /proc/uptime          seconds since boot
  *   /proc/loadavg         1, 5 and 15 minute load averages
+ *   /proc/stat            total and idle cpu ticks, from the "cpu" line
  *   /proc/meminfo         MemTotal, MemFree, MemAvailable (kB)
  *   /proc/<pid>/stat      state, ppid, utime, stime, rss, command name
  *
@@ -16,6 +17,7 @@
  */
 #include <ctype.h>
 #include <dirent.h>
+#include <time.h>
 
 #include "sysmon.h"
 #include "jobs.h"
@@ -64,6 +66,88 @@ static void read_memory(long *total, long *free_kb, long *avail)
             *avail = value;
     }
     fclose(f);
+}
+
+/*
+ * Read the first "cpu" line of /proc/stat.
+ *
+ * The fields are, in order: user nice system idle iowait irq softirq
+ * steal. "guest" and "guest_nice" follow, but they are already counted
+ * inside user and nice, so adding them would count that time twice.
+ * Total time is the sum of the first eight fields; idle time is idle
+ * plus iowait, the two states where the CPU had nothing to do.
+ */
+static int read_cpu_ticks(unsigned long *total, unsigned long *idle)
+{
+    FILE *f = fopen("/proc/stat", "r");
+    char line[256];
+    char *tok;
+    int field;
+
+    *total = 0;
+    *idle = 0;
+    if (!f)
+        return -1;
+
+    if (!fgets(line, sizeof line, f) || strncmp(line, "cpu ", 4) != 0) {
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    tok = strtok(line + 4, " \n");
+    field = 0;
+    while (tok && field < 8) {
+        unsigned long value = strtoul(tok, NULL, 10);
+
+        *total += value;
+        if (field == 3 || field == 4)     /* idle and iowait */
+            *idle += value;
+
+        field++;
+        tok = strtok(NULL, " \n");
+    }
+
+    return (*total > 0) ? 0 : -1;
+}
+
+/*
+ * CPU usage is not stored anywhere in /proc; it is a difference.
+ * Take two samples, see how many ticks passed in total and how many of
+ * them were idle, and the busy share is:
+ *
+ *   (total2 - total1 - (idle2 - idle1)) / (total2 - total1) * 100
+ *
+ * The samples are 200 ms apart, which is long enough for the counters
+ * to move on an idle machine.
+ */
+static void print_cpu(void)
+{
+    unsigned long total1, idle1, total2, idle2;
+    struct timespec pause = {0, 200 * 1000 * 1000};
+    double busy;
+
+    if (read_cpu_ticks(&total1, &idle1) < 0) {
+        printf("%-16s: unknown\n", "cpu usage");
+        return;
+    }
+
+    nanosleep(&pause, NULL);
+
+    if (read_cpu_ticks(&total2, &idle2) < 0 || total2 <= total1) {
+        printf("%-16s: unknown\n", "cpu usage");
+        return;
+    }
+
+    busy = (double)((total2 - total1) - (idle2 - idle1)) * 100.0 /
+           (double)(total2 - total1);
+    if (busy < 0.0)
+        busy = 0.0;
+    if (busy > 100.0)
+        busy = 100.0;
+
+    printf("%-16s: %.1f %% (%lu of %lu ticks busy)\n", "cpu usage", busy,
+           (total2 - total1) - (idle2 - idle1), total2 - total1);
 }
 
 /*
@@ -233,6 +317,7 @@ int run_sysmon(void)
     }
 
     printf("load average    : %.2f %.2f %.2f\n", load1, load5, load15);
+    print_cpu();
     memory_line("memory total", total);
     memory_line("memory free", free_kb);
     memory_line("memory available", avail);
