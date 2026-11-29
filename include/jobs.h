@@ -30,6 +30,13 @@ void jobs_init(void);
 /* Register a background pipeline. Returns the new job id, or -1. */
 int  jobs_add(pid_t *pids, int npids, const char *cmdline);
 
+/*
+ * Register a foreground pipeline that Ctrl+Z just stopped, so `jobs`,
+ * `fg` and `bg` can see it. Pid slots that are 0 are ignored. Returns
+ * the new job id, or -1.
+ */
+int  jobs_add_stopped(pid_t *pids, int npids, const char *cmdline);
+
 /* Reap children that have exited or stopped, without blocking. */
 void jobs_reap(void);
 

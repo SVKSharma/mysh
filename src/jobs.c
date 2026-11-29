@@ -138,30 +138,64 @@ void jobs_init(void)
     install_handler(SIGTSTP, SIG_IGN);
 }
 
-int jobs_add(pid_t *pids, int npids, const char *cmdline)
+/*
+ * Shared body of jobs_add() and jobs_add_stopped(): reserve a slot and
+ * copy the pids that are still alive.
+ */
+static Job *claim_slot(pid_t *pids, int npids, const char *cmdline, int state)
 {
     for (int i = 0; i < MAX_JOBS; i++) {
         Job *job = &jobs[i];
+        int kept = 0;
 
         if (job->state != JOB_FREE)
             continue;
 
         job->id = next_job_id++;
-        job->lead_pid = pids[0];
-        job->npids = npids;
-        job->state = JOB_RUNNING;
-        for (int k = 0; k < npids; k++)
-            job->pids[k] = pids[k];
-        for (int k = npids; k < MAX_STAGES; k++)
+        job->npids = 0;
+        for (int k = 0; k < npids && k < MAX_STAGES; k++) {
+            if (pids[k] <= 0)
+                continue;
+            job->pids[job->npids++] = pids[k];
+            kept++;
+        }
+        if (kept == 0) {
+            job->state = JOB_FREE;
+            return NULL;
+        }
+
+        job->lead_pid = job->pids[0];
+        job->state = state;
+        for (int k = job->npids; k < MAX_STAGES; k++)
             job->pids[k] = 0;
         snprintf(job->cmdline, sizeof job->cmdline, "%s", cmdline);
-
-        fprintf(stderr, "[%d] %d\n", job->id, (int)pids[0]);
-        return job->id;
+        return job;
     }
 
     fprintf(stderr, "mysh: too many background jobs (limit %d)\n", MAX_JOBS);
-    return -1;
+    return NULL;
+}
+
+int jobs_add(pid_t *pids, int npids, const char *cmdline)
+{
+    Job *job = claim_slot(pids, npids, cmdline, JOB_RUNNING);
+
+    if (!job)
+        return -1;
+
+    fprintf(stderr, "[%d] %d\n", job->id, (int)job->lead_pid);
+    return job->id;
+}
+
+int jobs_add_stopped(pid_t *pids, int npids, const char *cmdline)
+{
+    Job *job = claim_slot(pids, npids, cmdline, JOB_STOPPED);
+
+    if (!job)
+        return -1;
+
+    fprintf(stderr, "[%d] %d Stopped\n", job->id, (int)job->lead_pid);
+    return job->id;
 }
 
 void jobs_reap(void)

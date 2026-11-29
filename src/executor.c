@@ -185,10 +185,14 @@ static int status_code(int child_status)
 /*
  * Wait for every foreground stage. WUNTRACED makes waitpid return when
  * a child is stopped by Ctrl+Z, not only when it exits.
+ *
+ * A stopped pipeline is not left in limbo: it is registered with the
+ * job table, so `jobs` lists it and `fg` or `bg` can bring it back.
  */
-static int wait_foreground(pid_t *pids, int count)
+static int wait_foreground(Pipeline *p, pid_t *pids, int count)
 {
     int status = 0;
+    int stopped = 0;
 
     for (int i = 0; i < count; i++) {
         int child_status = 0;
@@ -201,11 +205,17 @@ static int wait_foreground(pid_t *pids, int count)
         if (got < 0)
             continue;
 
-        if (WIFSTOPPED(child_status))
-            fprintf(stderr, "mysh: [%d] Stopped\n", (int)pids[i]);
+        if (WIFSTOPPED(child_status)) {
+            stopped = 1;
+            continue;              /* keep the pid; the job is still alive */
+        }
 
         status = status_code(child_status);
+        pids[i] = 0;
     }
+
+    if (stopped)
+        jobs_add_stopped(pids, count, p->raw);
 
     return status;
 }
@@ -246,5 +256,5 @@ int execute_pipeline(Pipeline *p)
         return 0;
     }
 
-    return wait_foreground(pids, started);
+    return wait_foreground(p, pids, started);
 }
