@@ -254,3 +254,146 @@ int jobs_running_count(void)
     }
     return count;
 }
+
+/* ------------------------------------------------------------------ */
+/* fg and bg                                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Find the job named on the command line.
+ *
+ * With an argument, match the job number that `jobs` prints. Without
+ * one, pick the most recently created job that is still alive, which is
+ * what a bare "fg" does in bash.
+ */
+static Job *find_job(const char *arg)
+{
+    Job *newest = NULL;
+
+    if (arg) {
+        char *end;
+        long number;
+
+        /* Accept the "2" of "fg 2" and also the "%2" that jobs prints. */
+        if (*arg == '%')
+            arg++;
+
+        number = strtol(arg, &end, 10);
+        if (*end != '\0' || number < 1) {
+            fprintf(stderr, "mysh: %s: no such job\n", arg);
+            return NULL;
+        }
+
+        for (int i = 0; i < MAX_JOBS; i++) {
+            if (jobs[i].state != JOB_FREE && jobs[i].id == (int)number)
+                return &jobs[i];
+        }
+
+        fprintf(stderr, "mysh: %s: no such job\n", arg);
+        return NULL;
+    }
+
+    for (int i = 0; i < MAX_JOBS; i++) {
+        Job *job = &jobs[i];
+
+        if (job->state != JOB_RUNNING && job->state != JOB_STOPPED)
+            continue;
+        if (!newest || job->id > newest->id)
+            newest = job;
+    }
+
+    if (!newest)
+        fprintf(stderr, "mysh: no current job\n");
+    return newest;
+}
+
+/* Send SIGCONT to every process in the job. */
+static void resume_job(Job *job)
+{
+    for (int k = 0; k < job->npids; k++) {
+        if (job->pids[k] > 0)
+            kill(job->pids[k], SIGCONT);
+    }
+}
+
+/* Turn a waitpid status into an exit code, the same way executor.c does. */
+static int exit_code_of(int child_status)
+{
+    if (WIFEXITED(child_status))
+        return WEXITSTATUS(child_status);
+    if (WIFSIGNALED(child_status))
+        return 128 + WTERMSIG(child_status);
+    if (WIFSTOPPED(child_status))
+        return 128 + WSTOPSIG(child_status);
+    return 1;
+}
+
+int jobs_fg(const char *arg)
+{
+    Job *job = find_job(arg);
+    int status = 0;
+
+    if (!job)
+        return 1;
+
+    printf("%s\n", job->cmdline);
+
+    resume_job(job);
+    job->state = JOB_RUNNING;
+
+    /*
+     * Wait for the job's own pids rather than for any child, so a
+     * background job finishing at the same moment is not mistaken for
+     * this one.
+     */
+    for (int k = 0; k < job->npids; k++) {
+        int child_status = 0;
+        pid_t got;
+
+        if (job->pids[k] <= 0)
+            continue;
+
+        do {
+            got = waitpid(job->pids[k], &child_status, WUNTRACED);
+        } while (got < 0 && errno == EINTR);
+
+        if (got < 0) {
+            clear_pid(job, job->pids[k]);
+            continue;
+        }
+
+        if (WIFSTOPPED(child_status)) {
+            /* Ctrl+Z again: the job stays stopped and stays in the table. */
+            job->state = JOB_STOPPED;
+            fprintf(stderr, "mysh: [%d] Stopped\n", job->id);
+            continue;
+        }
+
+        status = exit_code_of(child_status);
+        clear_pid(job, job->pids[k]);
+    }
+
+    return status;
+}
+
+int jobs_bg(const char *arg)
+{
+    Job *job = find_job(arg);
+
+    if (!job)
+        return 1;
+
+    /*
+     * A job that is already running needs nothing done to it: & put it
+     * in the background in the first place.
+     */
+    if (job->state == JOB_RUNNING) {
+        printf("[%d] already running\n", job->id);
+        return 0;
+    }
+
+    resume_job(job);
+    job->state = JOB_RUNNING;
+    printf("[%d] %d\n", job->id, (int)job->lead_pid);
+    return 0;
+}

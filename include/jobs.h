@@ -46,4 +46,15 @@ void jobs_list(void);
 /* Number of background jobs still alive (running or stopped). */
 int  jobs_running_count(void);
 
+/*
+ * Move a job between the foreground and the background.
+ *
+ * `fg` resumes a stopped job, waits for it, and returns its status.
+ * `bg` resumes a stopped job in place. Both take the job number that
+ * `jobs` prints; with no argument they use the most recently created
+ * job that is still alive.
+ */
+int jobs_fg(const char *arg);
+int jobs_bg(const char *arg);
+
 #endif /* JOBS_H */
