@@ -14,6 +14,8 @@
  * Everything else in the project exists to make one of those steps
  * correct. main() keeps no parsing or process logic of its own.
  */
+#include <time.h>
+
 #include "executor.h"
 #include "history.h"
 #include "jobs.h"
@@ -21,15 +23,37 @@
 
 int last_status = 0;
 
+/*
+ * ANSI colour for the prompt. Nothing is written to the shell's state;
+ * these are just bytes the terminal interprets.
+ */
+#define COLOR_PATH  "\033[1;34m"      /* bold blue */
+#define COLOR_RESET "\033[0m"
+#define COLOR_TIME  "\033[2m"         /* dim, for the duration line */
+
 static void print_prompt(void)
 {
     char cwd[PATH_MAX];
 
     if (getcwd(cwd, sizeof cwd))
-        printf("mysh:%s$ ", cwd);
+        printf(COLOR_PATH "mysh:%s" COLOR_RESET "$ ", cwd);
     else
-        printf("mysh$ ");
+        printf(COLOR_PATH "mysh" COLOR_RESET "$ ");
     fflush(stdout);
+}
+
+/*
+ * Milliseconds between two clock_gettime() readings.
+ *
+ * CLOCK_MONOTONIC never jumps when the wall clock is adjusted, so it is
+ * the right clock for measuring how long a command took.
+ */
+static double elapsed_ms(struct timespec *start, struct timespec *end)
+{
+    double seconds = (double)(end->tv_sec - start->tv_sec);
+    double nanos = (double)(end->tv_nsec - start->tv_nsec);
+
+    return seconds * 1000.0 + nanos / 1000000.0;
 }
 
 int main(void)
@@ -86,10 +110,22 @@ int main(void)
         history_add(expanded);
 
         parsed = parse_line(expanded, &pipeline);
-        if (parsed == 0)
+        if (parsed == 0) {
+            struct timespec started, finished;
+
+            clock_gettime(CLOCK_MONOTONIC, &started);
             last_status = execute_pipeline(&pipeline);
-        else if (parsed < 0)
+            clock_gettime(CLOCK_MONOTONIC, &finished);
+
+            /*
+             * Timing goes to stderr so redirecting stdout never puts
+             * the duration inside a file the command wrote.
+             */
+            fprintf(stderr, COLOR_TIME "[%.1f ms]" COLOR_RESET " ",
+                    elapsed_ms(&started, &finished));
+        } else if (parsed < 0) {
             last_status = 2;          /* syntax error, like bash */
+        }
     }
 
     printf("\n");
