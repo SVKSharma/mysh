@@ -67,6 +67,8 @@ static int builtin_help(void)
         "  history [text]  show history, or search it for text\n"
         "  history -t      show history with timestamps\n"
         "  jobs            show background jobs\n"
+        "  fg [%%n]        bring a stopped job to the foreground\n"
+        "  bg [%%n]        resume a stopped job in the background\n"
         "  export [VAR=val] set a variable, or list the environment\n"
         "  sysmon          show shell, memory and child process info\n"
         "  help            show this text\n"
@@ -179,7 +181,7 @@ int is_builtin(const char *name)
 {
     static const char *names[] = {
         "cd", "pwd", "help", "exit", "history", "jobs", "export", "sysmon",
-        NULL
+        "fg", "bg", NULL
     };
 
     for (int i = 0; names[i]; i++) {
@@ -219,6 +221,10 @@ int run_builtin(Command *c)
         return builtin_export(c);
     if (strcmp(name, "sysmon") == 0)
         return run_sysmon();
+    if (strcmp(name, "fg") == 0)
+        return jobs_fg(c->argc > 1 ? c->argv[1] : NULL);
+    if (strcmp(name, "bg") == 0)
+        return jobs_bg(c->argc > 1 ? c->argv[1] : NULL);
 
     fprintf(stderr, "mysh: %s: not a builtin\n", name);
     return 1;
