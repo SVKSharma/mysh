@@ -65,6 +65,7 @@ static int builtin_help(void)
         "  cd [dir]        change directory (no argument goes to $HOME)\n"
         "  pwd             print the current directory\n"
         "  history [text]  show history, or search it for text\n"
+        "  history -t      show history with timestamps\n"
         "  jobs            show background jobs\n"
         "  export [VAR=val] set a variable, or list the environment\n"
         "  sysmon          show shell, memory and child process info\n"
@@ -191,7 +192,6 @@ int is_builtin(const char *name)
 int run_builtin(Command *c)
 {
     const char *name = c->argv[0];
-
     if (strcmp(name, "cd") == 0)
         return builtin_cd(c);
     if (strcmp(name, "pwd") == 0)
@@ -202,7 +202,9 @@ int run_builtin(Command *c)
         return builtin_exit(c);
 
     if (strcmp(name, "history") == 0) {
-        if (c->argc > 1)
+        if (c->argc > 1 && strcmp(c->argv[1], "-t") == 0)
+            history_print_timed();
+        else if (c->argc > 1)
             history_search(c->argv[1]);
         else
             history_print();

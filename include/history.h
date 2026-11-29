@@ -12,6 +12,9 @@ void history_add(const char *line);
 /* Print the numbered history, oldest first. */
 void history_print(void);
 
+/* Print the history file with each command's timestamp (`history -t`). */
+void history_print_timed(void);
+
 /* Print entries containing `pattern` (simple substring search). */
 void history_search(const char *pattern);
 
