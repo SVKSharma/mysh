@@ -121,6 +121,9 @@ static int setup_child(const Pipeline *p, int index, int pipes[][2])
 /*
  * Run the stage in the child. A builtin is called here (not exec'd) so
  * its stdout is already the pipe or file.
+ *
+ * Every failure path leaves with exit(1), which is the status the
+ * project specification asks for when the command cannot be run.
  */
 static void run_child_stage(Pipeline *p, int index, int pipes[][2])
 {
@@ -134,8 +137,12 @@ static void run_child_stage(Pipeline *p, int index, int pipes[][2])
 
     execvp(c->argv[0], c->argv);
 
+    /* execvp only returns when it failed. */
     fprintf(stderr, "mysh: %s: %s\n", c->argv[0], strerror(errno));
-    _exit(127);
+    if (errno == ENOENT)
+        fprintf(stderr, "mysh: %s: command not found\n", c->argv[0]);
+
+    _exit(1);
 }
 
 /*
