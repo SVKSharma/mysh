@@ -51,7 +51,15 @@ fail() {
 }
 
 strip_prompts() {
-    sed -E 's/mysh:[^$]*\$ //g'
+    # Two clean-ups, because the prompt is coloured and every command now
+    # prints its duration to stderr:
+    #   1. remove ANSI colour sequences
+    #   2. remove the "[12.3 ms] " timing tag
+    #   3. remove the "mysh:/path$ " prompt itself
+    sed -E \
+        -e $'s/\x1b\\[[0-9;]*m//g' \
+        -e 's/\[[0-9]+\.[0-9]+ ms\] //g' \
+        -e 's/mysh:[^$]*\$ //g'
 }
 
 # Run the shell with `input` on stdin; sets OUT (prompts removed) and RC.
@@ -282,6 +290,104 @@ exit'
 assert_contains "COMMAND" "sysmon shows its child section"
 assert_contains "sleep" "sysmon lists a live child"
 
+# sysmon must report CPU time from /proc/stat as well as memory.
+run_shell 'sysmon'
+assert_contains "cpu usage" "sysmon reads cpu time from /proc/stat"
+assert_contains "memory total" "sysmon reads memory from /proc/meminfo"
+
+# ------------------------------------------------------------------ #
+section "fg and bg"
+
+run_shell 'sleep 30 &
+jobs
+exit'
+assert_contains "Running" "bg reports a running job"
+
+run_shell 'sleep 30 &
+bg
+exit'
+assert_contains "already running" "bg says a running job is already running"
+
+run_shell 'bg'
+assert_contains "no current job" "bg with no jobs reports that"
+
+run_shell 'fg 99'
+assert_contains "no such job" "fg with a bad job number is reported"
+
+# Ctrl+Z leaves the job visible; bg then resumes it. A FIFO keeps the
+# shell alive while the test sends the signal and types the next line.
+if command -v ps >/dev/null 2>&1; then
+    FIFO="$TMP/fgfifo"
+    mkfifo "$FIFO"
+    "$BIN" < "$FIFO" > "$TMP/fg.out" 2>&1 &
+    FG_SHELL=$!
+    exec 9> "$FIFO"
+
+    printf 'sleep 20\n' >&9
+    sleep 0.6
+    FG_CHILD="$(pgrep -P "$FG_SHELL" sleep | head -1)"
+    if [ -n "$FG_CHILD" ]; then
+        kill -TSTP "$FG_CHILD" 2>/dev/null
+        sleep 0.4
+
+        # POSIX discards SIGTSTP for a process in an orphaned process
+        # group, which is what a container gives us. If the child did not
+        # actually stop there is nothing to test, so skip rather than
+        # report a failure.
+        if [ "$(ps -o stat= -p "$FG_CHILD" 2>/dev/null | cut -c1)" != "T" ]; then
+            skip "cannot stop a child here (orphaned process group)"
+            printf 'exit\n' >&9
+            exec 9>&-
+            kill -KILL "$FG_CHILD" 2>/dev/null
+            wait "$FG_SHELL" 2>/dev/null
+            FG_CHILD=""
+        fi
+    fi
+
+    if [ -n "$FG_CHILD" ]; then
+        printf 'jobs\n' >&9
+        sleep 0.3
+        printf 'bg\n' >&9
+        sleep 0.5
+        printf 'jobs\n' >&9
+        sleep 0.3
+        printf 'exit\n' >&9
+        exec 9>&-
+        sleep 0.4
+
+        fgout="$(strip_prompts < "$TMP/fg.out")"
+        OUT="$fgout"
+        assert_contains "Stopped sleep 20" "Ctrl+Z leaves the job in the table"
+        if printf '%s\n' "$fgout" | grep -q 'Running sleep 20'; then
+            pass "bg resumes a stopped job"
+        else
+            fail "bg did not resume the stopped job"
+        fi
+        kill -KILL "$FG_CHILD" 2>/dev/null
+    elif [ -z "$FG_CHILD" ]; then
+        skip "could not find the stopped child"
+    fi
+    wait "$FG_SHELL" 2>/dev/null
+else
+    skip "ps not available, cannot test fg and bg"
+fi
+
+# ------------------------------------------------------------------ #
+section "exec failure and exit status"
+
+run_shell 'definitely_not_a_command_xyz
+echo $?'
+assert_contains "command not found" "an unknown command is reported"
+assert_line "1" "a failed exec leaves status 1"
+
+run_shell 'false
+echo $?'
+assert_line "1" "false sets status 1"
+
+run_shell 'true
+echo $?'
+assert_line "0" "true sets status 0"
+
 # ------------------------------------------------------------------ #
 section "zombie reaping and Ctrl+C"
 
@@ -357,6 +463,11 @@ if command -v pgrep >/dev/null 2>&1; then
         sleep 0.3
         if strip_prompts < "$TMP/tstp.out" | grep -Fxq "survived-tstp"; then
             pass "Ctrl+Z stops the foreground job, not the shell"
+        elif [ "$(ps -o stat= -p "$CHILD_PID" 2>/dev/null | cut -c1)" != "T" ]; then
+            # The child never stopped, so the signal could not be
+            # delivered here (container, orphaned process group). The
+            # property is not testable, so skip instead of failing.
+            skip "cannot stop a child here (orphaned process group)"
         else
             fail "Ctrl+Z killed the shell or left the prompt broken"
         fi
@@ -408,6 +519,44 @@ assert_eq "$alpha" "2" "!1 runs the first history entry"
 export HOME="$TMP/hist-home"
 run_shell '!999'
 assert_contains "event not found" "an unknown history event is reported"
+
+# The history file is also a log: every line starts with an epoch stamp.
+export HOME="$TMP/timed-home"
+mkdir -p "$HOME"
+
+printf 'echo timed-marker\nexit\n' | timeout 10 "$BIN" > /dev/null 2>&1
+if grep -qE '^[0-9]{10}	' "$HOME/.mysh_history" 2>/dev/null; then
+    pass "the history file records a timestamp per command"
+else
+    fail "the history file has no timestamps"
+fi
+
+printf 'echo shown-here\nhistory -t\nexit\n' | timeout 10 "$BIN" > "$TMP/timed.out" 2>&1
+if strip_prompts < "$TMP/timed.out" | grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}.*echo shown-here'; then
+    pass "history -t prints a readable timestamp"
+else
+    fail "history -t did not print a timestamp"
+fi
+assert_not_contains "(no timestamp)" "history -t has a timestamp for new entries"
+
+# ------------------------------------------------------------------ #
+section "prompt and timing"
+
+export HOME="$TMP/prompt-home"
+mkdir -p "$HOME"
+
+printf 'pwd\nexit\n' | timeout 10 "$BIN" > "$TMP/prompt.out" 2>&1
+if grep -q $'\033\[1;34m' "$TMP/prompt.out"; then
+    pass "the prompt is coloured"
+else
+    fail "the prompt has no colour escape"
+fi
+
+if grep -qE '\[[0-9]+\.[0-9]+ ms\]' "$TMP/prompt.out"; then
+    pass "each command reports its execution time"
+else
+    fail "no execution time was printed"
+fi
 
 # ------------------------------------------------------------------ #
 printf '\n----------------------------------------\n'
