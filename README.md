@@ -12,6 +12,12 @@ A Unix-like command-line shell written in C11 on Linux: it parses a line, builds
 
 </div>
 
+<p align="center">
+  <img src="docs/demo.svg" alt="A captured mysh session: a pipeline, redirection, a background job, sysmon and history" width="760">
+</p>
+
+<p align="center"><em>A real session captured from mysh: pipeline, redirection, background job, sysmon and history.</em></p>
+
 ---
 
 ## 🔗 Project Links
@@ -19,6 +25,7 @@ A Unix-like command-line shell written in C11 on Linux: it parses a line, builds
 | Resource | Link |
 | --- | --- |
 | 💻 **Repository** | [SVKSharma/mysh](https://github.com/SVKSharma/mysh) |
+| 📚 **Documentation** | [docs/](docs/) — design, OS concepts, user guide, test report |
 | 👥 **Showvik Sharma** | [github.com/SVKSharma](https://github.com/SVKSharma) |
 | 👥 **Nihal** | [github.com/fmnihal459](https://github.com/fmnihal459) |
 | 👥 **Raisa** | [github.com/raisa0-catt](https://github.com/raisa0-catt) |
@@ -36,7 +43,7 @@ A Unix-like command-line shell written in C11 on Linux: it parses a line, builds
 - It waits with `waitpid`, reaps background children with `SIGCHLD`, and survives `Ctrl+C` and `Ctrl+Z`.
 - It keeps command history in `~/.mysh_history` and reads live system statistics from `/proc`.
 
-Everything is built from fixed-size arrays, so there is no `malloc`, no `free`, and no memory-ownership puzzle. The code is intentionally small: about 1,600 lines of C in seven source files.
+Everything is built from fixed-size arrays, so there is no `malloc`, no `free`, and no memory-ownership puzzle. The code is intentionally small: 1,993 lines of C in seven source files (2,214 with the headers).
 
 > **Parse a line, fork a process, wait for it, repeat.**
 
@@ -101,6 +108,22 @@ mysh/
 │   └── sysmon.c         # /proc uptime, cpu, memory, child table
 ├── tests/
 │   └── run_tests.sh     # 73 end-to-end checks
+├── examples/
+│   ├── demo.sh          # scripted smoke demo
+│   └── README.md        # the three-minute live demo
+├── docs/
+│   ├── PROPOSAL.md      # approved idea and scope
+│   ├── DESIGN.md        # architecture, data structures, decisions
+│   ├── OS_CONCEPTS.md   # the theory, in the team's words
+│   ├── USER_GUIDE.md    # every command and operator
+│   ├── CODE_EXPLANATIONS.md
+│   ├── AI_USAGE_LOG.md
+│   ├── TEST_REPORT.md   # 73 checks, results and bug log
+│   ├── GIT_HISTORY.md   # commit roadmap and ownership
+│   ├── demo.svg         # real captured session
+│   ├── slides.pdf       # presentation deck
+│   └── progress/        # weekly reports
+├── .github/             # issue and pull request templates
 ├── Makefile
 ├── README.md            # this document
 └── LICENSE
@@ -398,13 +421,27 @@ history -t
 exit
 ```
 
+<h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">📚 Documentation</font></h2>
+
+| Document | What it covers |
+| --- | --- |
+| [`docs/PROPOSAL.md`](docs/PROPOSAL.md) | The approved idea and the scope that was built |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Architecture, data structures and design decisions |
+| [`docs/OS_CONCEPTS.md`](docs/OS_CONCEPTS.md) | The OS theory in the team's own words |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Every command, operator and error message |
+| [`docs/CODE_EXPLANATIONS.md`](docs/CODE_EXPLANATIONS.md) | File-by-file and function-by-function notes |
+| [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md) | Honest record of AI assistance |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 73 checks, results, and the bugs fixed |
+| [`docs/GIT_HISTORY.md`](docs/GIT_HISTORY.md) | The commit roadmap and ownership |
+| [`docs/progress/`](docs/progress/) | Weekly progress reports |
+
 <h2 style="font-size: 1.5rem; font-weight: 800;"><font color="#4E7FB8">🤝 Team and Contributions</font></h2>
 
-| Member | GitHub | Responsibility |
-| --- | --- | --- |
-| **Showvik Sharma** | [SVKSharma](https://github.com/SVKSharma) | Core: `shell.h`, `main.c`, `parser.c`, `executor.c`, `jobs.c` |
-| **Nihal** | [fmnihal459](https://github.com/fmnihal459) | Features: `builtins.c`, `history.c` |
-| **Raisa** | [raisa0-catt](https://github.com/raisa0-catt) | QA: `sysmon.c`, `tests/run_tests.sh`, documentation |
+| Member | Student ID | GitHub | Responsibility |
+| --- | --- | --- | --- |
+| **Showvik Sharma** | 242-115-235 | [SVKSharma](https://github.com/SVKSharma) | Core: `shell.h`, `main.c`, `parser.c`, `executor.c`, `jobs.c` |
+| **Fardin Mahtab Nihal Khan** | 242-115-206 | [fmnihal459](https://github.com/fmnihal459) | Features: `builtins.c`, `history.c` |
+| **Maisha Farjana Raisa** | 242-115-238 | [raisa0-catt](https://github.com/raisa0-catt) | QA: `sysmon.c`, `tests/run_tests.sh`, documentation |
 
 Each member owns their modules and committed them one piece at a time, so the git log maps file by file onto the table above. Showvik carried the core; Nihal and Raisa also picked up follow-up issues in their own modules, which is where the timestamped history log, `history -t`, the `/proc/stat` CPU line, and the tests for the new behaviour came from.
 
