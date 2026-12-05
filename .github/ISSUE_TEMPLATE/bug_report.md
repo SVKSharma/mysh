@@ -13,7 +13,7 @@ assignees: ""
 **Steps to reproduce:**
 
 ```text
-mysh:/tmp$ 
+mysh:/tmp$
 ```
 
 **Expected output:**

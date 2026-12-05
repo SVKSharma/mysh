@@ -26,7 +26,7 @@ make
 
 ```text
 mysh - type 'help' for commands, 'exit' to quit
-mysh:/home/user$ 
+mysh:/home/user$
 ```
 
 The prompt is bold blue. The `[0.4 ms]` tag that appears before the prompt on
