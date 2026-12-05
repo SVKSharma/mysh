@@ -4,8 +4,8 @@ This is the readable map of the repository history: the branch shape, who
 did what, and every commit in order. It exists so a reviewer can see the
 work behind the final tree without reading a raw `git log`.
 
-> The hashes here are real. This document is added by the commit right after
-> the ones listed, so its own hash is whatever `git log -1` shows.
+> The hashes here are real. The commit that adds this refresh is not listed,
+> because a file cannot contain its own hash; run `git log -1` for it.
 
 ## 1. Branch shape
 
@@ -24,18 +24,17 @@ work behind the final tree without reading a raw `git log`.
 - `dev` stops at `f6fb56b`. It was not moved during the documentation pass,
   so the three member guides (`svk.md`, `fmnihal.md`, `raisa.md`) still
   replay to it exactly.
-- Reachable from `main` at the documentation freeze: **62 commits**
-  (this file is the next one).
+- Reachable from `main` before this refresh: **64 commits**.
 
 ## 2. Who did what
 
 | Author | Commits | Area |
 |---|---:|---|
-| Showvik Sharma | 33 | core shell, parser, executor, jobs, README, slides, this roadmap |
+| Showvik Sharma | 34 | core shell, parser, executor, jobs, README, slides, this roadmap |
 | Nihal | 13 | builtins, history, study-doc skeletons |
 | Raisa | 10 |  |
-| Maisha Farjana Raisa | 6 | sysmon, tests, proposal, design, user guide, test report, progress, templates, examples |
-| **Total** | **62** | |
+| Maisha Farjana Raisa | 7 | sysmon, tests, proposal, design, user guide, test report, progress, templates, examples |
+| **Total** | **64** | |
 
 ## 3. How the work was merged
 
@@ -185,6 +184,8 @@ should go through a branch and a PR.
 | `c119739` | 16:40 | Maisha Farjana Raisa | docs(examples): add the demo script † |
 | `57cc47e` | 17:20 | Showvik Sharma | docs(slides): add the draft presentation deck † |
 | `bfa4851` | 17:45 | Showvik Sharma | docs(readme): correct the line count after the header pass † |
+| `bdab19c` | 17:55 | Showvik Sharma | docs(history): add the commit roadmap † |
+| `69f1e62` | 18:05 | Maisha Farjana Raisa | docs(cleanup): trim trailing whitespace in examples † |
 
 `*` final feature pass on `dev`.  `†` final documentation pass on `main`.
 
@@ -192,8 +193,8 @@ should go through a branch and a PR.
 
 ```bash
 git log --oneline --graph --all --decorate
-git rev-list --first-parent --count main   # 2 before the docs pass
-git rev-list --count dev                  # 49
+git rev-list --first-parent --count 4809124   # 2
+git rev-list --count dev                      # 49
 git shortlog -sne main
 ```
 
