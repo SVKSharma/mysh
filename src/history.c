@@ -20,6 +20,9 @@
  *
  * There is no malloc here either: history_expand() writes into a buffer
  * owned by the caller.
+ *
+ * Author: Nihal (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: persistent command history
  */
 #include <ctype.h>
 #include <time.h>

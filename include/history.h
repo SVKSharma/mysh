@@ -27,6 +27,9 @@ void history_search(const char *pattern);
  *   -1  the requested entry does not exist (message printed)
  *
  * The caller owns the output buffer, so no allocation is needed.
+ *
+ * Author: Nihal (AI-assisted: no)
+ * OS concept: persistent command history
  */
 int history_expand(const char *line, char *out, size_t out_size);
 

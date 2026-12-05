@@ -9,6 +9,9 @@
  *
  * If a builtin appears inside a pipeline ("pwd | wc -l"), executor.c
  * runs it in the child instead, so its stdout goes into the pipe.
+ *
+ * Author: Nihal (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: environment and working directory
  */
 #include <ctype.h>
 
