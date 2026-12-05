@@ -14,6 +14,9 @@
  * The stat file is interesting because the command name is inside
  * parentheses and may itself contain spaces or parentheses. We therefore
  * find the LAST ')' and parse the fields after it.
+ *
+ * Author: Raisa (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: the /proc virtual filesystem
  */
 #include <ctype.h>
 #include <dirent.h>

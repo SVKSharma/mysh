@@ -11,6 +11,9 @@
 # before anything is compared.
 #
 # Exit status: 0 if every test passed, 1 otherwise.
+#
+# Author: Raisa (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+# OS concept: end-to-end testing of process behaviour
 
 set -u
 
