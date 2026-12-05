@@ -43,7 +43,7 @@ A Unix-like command-line shell written in C11 on Linux: it parses a line, builds
 - It waits with `waitpid`, reaps background children with `SIGCHLD`, and survives `Ctrl+C` and `Ctrl+Z`.
 - It keeps command history in `~/.mysh_history` and reads live system statistics from `/proc`.
 
-Everything is built from fixed-size arrays, so there is no `malloc`, no `free`, and no memory-ownership puzzle. The code is intentionally small: 1,993 lines of C in seven source files (2,214 with the headers).
+Everything is built from fixed-size arrays, so there is no `malloc`, no `free`, and no memory-ownership puzzle. The code is intentionally small: 2,014 lines in seven source files (2,256 with the headers), header comments included.
 
 > **Parse a line, fork a process, wait for it, repeat.**
 
