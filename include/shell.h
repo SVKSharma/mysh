@@ -5,6 +5,9 @@
  * A parsed command line lives in one Pipeline structure; the parser
  * copies words into it and the executor reads it. Nothing is allocated
  * on the heap, so there is nothing to free.
+ *
+ * Author: Showvik Sharma (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: process model and fixed-size data structures
  */
 #ifndef SHELL_H
 #define SHELL_H

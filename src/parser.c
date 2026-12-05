@@ -16,6 +16,9 @@
  *
  * There is no malloc here. Every token is copied into a fixed buffer
  * inside the Pipeline, so the caller never has to free anything.
+ *
+ * Author: Showvik Sharma (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: shell parsing and expansion
  */
 #include "parser.h"
 

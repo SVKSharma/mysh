@@ -12,6 +12,9 @@
  * A background job. A pipeline started with '&' is one job even though
  * it may contain several processes, so all of their pids are kept here.
  * A pid slot is cleared when that process is reaped.
+ *
+ * Author: Showvik Sharma (AI-assisted: no)
+ * OS concept: job control and signals
  */
 typedef struct {
     int   id;                    /* number shown by `jobs`, e.g. [2] */

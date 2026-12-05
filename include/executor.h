@@ -9,6 +9,9 @@
  *
  * A lone builtin is executed in the shell process itself so that it can
  * change the shell's state (cd, export, exit, ...).
+ *
+ * Author: Showvik Sharma (AI-assisted: no)
+ * OS concept: process creation and pipes
  */
 int execute_pipeline(Pipeline *p);
 

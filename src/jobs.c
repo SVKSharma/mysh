@@ -15,6 +15,9 @@
  * terminal sends them to the whole foreground process group, so the
  * shell receives them too. executor.c resets both to the default in
  * every child before exec.
+ *
+ * Author: Showvik Sharma (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: signals, job control and reaping
  */
 #include "jobs.h"
 

@@ -14,6 +14,9 @@
  * All children are forked before the parent waits for any of them.
  * Waiting stage by stage would deadlock as soon as a pipeline moves
  * more data than the pipe buffer (about 64 KiB).
+ *
+ * Author: Showvik Sharma (AI-assisted: yes — see docs/AI_USAGE_LOG.md)
+ * OS concept: fork/exec, pipes, redirection and waiting
  */
 #include "executor.h"
 #include "builtins.h"

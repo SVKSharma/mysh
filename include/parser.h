@@ -11,6 +11,9 @@
  *
  * The Pipeline owns its own storage (fixed arrays), so there is no
  * free_pipeline(). The next parse_line() resets it.
+ *
+ * Author: Showvik Sharma (AI-assisted: no)
+ * OS concept: shell parsing
  */
 int parse_line(const char *line, Pipeline *p);
 

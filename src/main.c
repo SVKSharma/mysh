@@ -13,6 +13,9 @@
  *
  * Everything else in the project exists to make one of those steps
  * correct. main() keeps no parsing or process logic of its own.
+ *
+ * Author: Showvik Sharma (AI-assisted: no)
+ * OS concept: REPL and process timing
  */
 #include <time.h>
 
